@@ -129,6 +129,9 @@ final class BytecodeNodeElement extends AbstractElement {
             }
             this.add(createLoadConstantCompiled());
             this.add(createAdoptNodesAfterUpdate());
+            if (parent.model.enableAOT) {
+                this.add(createPrepareForAOT());
+            }
             this.addAll(createBranchProfileMembers());
 
             // Define the members required to support OSR.
@@ -1556,6 +1559,82 @@ final class BytecodeNodeElement extends AbstractElement {
         }
 
         this.add(new CodeVariableElement(Set.of(PRIVATE, STATIC, FINAL), type(boolean[].class), "EMPTY_EXCEPTION_PROFILES")).createInitBuilder().string("new boolean[0]");
+        return ex;
+    }
+
+    /**
+     * Generates the bytecode AOT preparation: a linear walk over the bytecode that calls the
+     * generated {@code prepareForAOT} method of the cached node of every custom instruction.
+     */
+    private CodeExecutableElement createPrepareForAOT() {
+        CodeExecutableElement ex = AbstractBytecodeNodeElement.createPrepareForAOTSignature(types);
+        GeneratorUtils.addOverride(ex);
+        CodeTreeBuilder b = ex.createBuilder();
+
+        b.tree(createNeverPartOfCompilation());
+        b.statement("byte[] bc = this.bytecodes");
+        b.statement("int bci = 0");
+
+        // The walk ignores control flow and visits every instruction once.
+        // TODO: BCAOT-HOOK control-flow-aware walk in generated code
+        b.string("loop: ").startWhile().string("bci < bc.length").end().startBlock();
+
+        Map<EqualityCodeTree, List<InstructionModel>> caseGrouping = EqualityCodeTree.group(b, parent.model.getInstructions(), (InstructionModel instr, CodeTreeBuilder group) -> {
+            group.startCaseBlock();
+            /*
+             * Quickened instructions share the cached data class with their quickening root. All
+             * instructions should still be unquickened at this point, but we handle quickened
+             * ones anyway.
+             */
+            InstructionModel quickeningRoot = instr.getQuickeningRoot();
+            if (instr.isDispatched() && parent.aotPrepareMethods.containsKey(quickeningRoot)) {
+                TypeMirror cachedType = BytecodeRootNodeElement.getCachedDataClassType(quickeningRoot);
+                group.startStatement();
+                if (instr.canUseNodeSingleton()) {
+                    group.staticReference(cachedType, "SINGLETON");
+                } else {
+                    CodeTree nodeIndex = BytecodeRootNodeElement.readImmediate("bc", "bci", instr.getImmediate(ImmediateKind.NODE_PROFILE));
+                    group.tree(parent.readNodeProfile(cachedType, nodeIndex));
+                }
+                group.startCall(".prepareForAOT");
+                group.string("language");
+                group.string("root");
+                group.string("this");
+                group.string("bc");
+                group.string("bci");
+                group.end(); // call
+                group.end(); // statement
+            }
+            group.statement("bci += " + instr.getInstructionLength());
+            group.statement("break");
+            group.end(); // case block
+        });
+
+        b.startSwitch().tree(BytecodeRootNodeElement.readInstruction("bc", "bci")).end().startBlock();
+        for (var group : caseGrouping.entrySet()) {
+            EqualityCodeTree key = group.getKey();
+            for (InstructionModel instruction : group.getValue()) {
+                b.startCase().tree(parent.createInstructionConstant(instruction)).end();
+            }
+            b.startCaseBlock();
+            b.tree(key.getTree());
+            b.end();
+        }
+        b.caseDefault().startBlock();
+        BytecodeRootNodeElement.emitThrowAssertionError(b, "\"Should not reach here\"");
+        b.end();
+        b.end(); // switch
+        b.end(); // while
+
+        if (parent.model.epilogExceptional != null) {
+            /*
+             * The exceptional epilog is not part of the bytecode and is executed with the bytecode
+             * index of the throwing instruction, so it is not prepared for now.
+             */
+            // TODO: BCAOT-HOOK exceptional epilog preparation
+        }
+        // TODO: BCAOT-HOOK quickening
+        // TODO: BCAOT-HOOK frame/local type preparation
         return ex;
     }
 

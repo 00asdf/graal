@@ -403,6 +403,29 @@ public @interface GenerateBytecode {
     boolean enableQuickening() default true;
 
     /**
+     * Whether to generate {@link RootNode#prepareForAOT() AOT preparation} for the generated root
+     * node. If enabled, the generated root node overrides {@code prepareForAOT()}: it transitions
+     * the root node to the cached interpreter and walks the bytecode, preparing the node of every
+     * custom instruction for AOT compilation (similar to what
+     * {@link com.oracle.truffle.api.dsl.GenerateAOT} does for AST nodes). If the root node class
+     * itself overrides {@code prepareForAOT()}, it is called after the bytecode has been prepared
+     * and its result is returned.
+     * <p>
+     * All specializations that can be prepared for AOT are enabled. Specializations that cannot be
+     * prepared (e.g. because they bind dynamic values in a cache initializer) are skipped and a
+     * warning is reported. {@link com.oracle.truffle.api.dsl.GenerateAOT} and
+     * {@link com.oracle.truffle.api.dsl.GenerateAOT.Exclude} must not be used on operations.
+     * <p>
+     * Enabling AOT preparation requires an additional state bit per operation, which may change the
+     * instruction layout. Bytecode updates (e.g. due to instrumentation) discard the preparation.
+     * <p>
+     * This is an experimental research prototype.
+     *
+     * @since 25.1
+     */
+    boolean enableAOT() default false;
+
+    /**
      * Whether the generated interpreter should store the bytecode index (bci) in the frame.
      * <p>
      * By default, methods that compute location-dependent information (like

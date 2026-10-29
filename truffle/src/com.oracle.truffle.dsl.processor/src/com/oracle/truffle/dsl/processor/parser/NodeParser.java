@@ -336,8 +336,14 @@ public final class NodeParser extends AbstractParser<NodeData> {
             return null;
         }
 
-        AnnotationMirror generateAOT = findFirstAnnotation(lookupTypes, types.GenerateAOT);
-        if (generateAOT != null) {
+        /*
+         * Bytecode DSL operations are AOT-enabled globally with @GenerateBytecode(enableAOT), never
+         * with @GenerateAOT (see CustomOperationParser).
+         */
+        boolean generateAOT = mode == ParseMode.OPERATION
+                        ? customOperationModel.bytecode.enableAOT
+                        : findFirstAnnotation(lookupTypes, types.GenerateAOT) != null;
+        if (generateAOT) {
             node.setGenerateAOT(true);
         }
         AnnotationMirror generateCached = findGenerateAnnotation(templateType.asType(), types.GenerateCached);
@@ -1041,7 +1047,14 @@ public final class NodeParser extends AbstractParser<NodeData> {
             if (!specialization.isReachable() || specialization.getMethod() == null) {
                 continue;
             }
-            AnnotationMirror mirror = ElementUtils.findAnnotationMirror(specialization.getMethod(), types.GenerateAOT_Exclude);
+            /*
+             * Bytecode DSL operations do not support @GenerateAOT.Exclude (an error is reported by
+             * the CustomOperationParser). Proxied AST nodes may still carry it, but for bytecode AOT
+             * preparation it is ignored.
+             */
+            AnnotationMirror mirror = mode != ParseMode.OPERATION
+                            ? ElementUtils.findAnnotationMirror(specialization.getMethod(), types.GenerateAOT_Exclude)
+                            : null;
             if (mirror != null) {
                 // explicitly excluded
                 continue;
@@ -1084,29 +1097,35 @@ public final class NodeParser extends AbstractParser<NodeData> {
                     if (specialization.getGuards().isEmpty()) {
                         if (cache.usesDefaultCachedInitializer()) {
                             // guaranteed recursion
-                            cache.addError("Failed to generate code for @%s: " + //
-                                            "Recursive AOT preparation detected. Recursive AOT preparation is not supported as this would lead to infinite compiled code." + //
-                                            "Resolve this problem by either: %n" + //
-                                            " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
-                                            " - Configure the specialization to be replaced with a more generic specialization. %n" + //
-                                            " - Add a specialization guard that guarantees that the recursion is finite. %n" + //
-                                            " - Remove the cached parameter value. %n", //
+                            if (reportAOTProblem(specialization, cache, "recursive preparation",
+                                            "Failed to generate code for @%s: " + //
+                                                            "Recursive AOT preparation detected. Recursive AOT preparation is not supported as this would lead to infinite compiled code." + //
+                                                            "Resolve this problem by either: %n" + //
+                                                            " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
+                                                            " - Configure the specialization to be replaced with a more generic specialization. %n" + //
+                                                            " - Add a specialization guard that guarantees that the recursion is finite. %n" + //
+                                                            " - Remove the cached parameter value. %n", //
                                             getSimpleName(types.GenerateAOT),
-                                            getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude));
+                                            getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude))) {
+                                continue outer;
+                            }
                             continue;
                         }
                     }
                 }
 
                 if (cache.isMergedLibrary()) {
-                    cache.addError("Merged libraries are not supported in combination with AOT preparation. " + //
-                                    "Resolve this problem by either: %n" + //
-                                    " - Setting @%s(..., useForAOT=false) to disable AOT preparation for this export. %n" + //
-                                    " - Using a dispatched library without receiver expression. %n" + //
-                                    " - Adding the @%s.%s annotation to the specialization or exported method.",
+                    if (reportAOTProblem(specialization, cache, "merged library",
+                                    "Merged libraries are not supported in combination with AOT preparation. " + //
+                                                    "Resolve this problem by either: %n" + //
+                                                    " - Setting @%s(..., useForAOT=false) to disable AOT preparation for this export. %n" + //
+                                                    " - Using a dispatched library without receiver expression. %n" + //
+                                                    " - Adding the @%s.%s annotation to the specialization or exported method.",
                                     getSimpleName(types.ExportLibrary),
                                     getSimpleName(types.GenerateAOT),
-                                    getSimpleName(types.GenerateAOT_Exclude));
+                                    getSimpleName(types.GenerateAOT_Exclude))) {
+                        continue outer;
+                    }
                     continue;
                 }
 
@@ -1115,17 +1134,20 @@ public final class NodeParser extends AbstractParser<NodeData> {
                     List<TypeElement> lookupTypes = collectSuperClasses(new ArrayList<>(), ElementUtils.castTypeElement(type));
                     AnnotationMirror generateAOT = findFirstAnnotation(lookupTypes, types.GenerateAOT);
                     if (generateAOT == null) {
-                        cache.addError("Failed to generate code for @%s: " + //
-                                        "Referenced node type cannot be initialized for AOT." + //
-                                        "Resolve this problem by either: %n" + //
-                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
-                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
-                                        " - Remove the cached parameter value. %n" + //
-                                        " - Add the @%s annotation to node type '%s' or one of its super types.",
+                        if (reportAOTProblem(specialization, cache, "cached node type without @GenerateAOT",
+                                        "Failed to generate code for @%s: " + //
+                                                        "Referenced node type cannot be initialized for AOT." + //
+                                                        "Resolve this problem by either: %n" + //
+                                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
+                                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
+                                                        " - Remove the cached parameter value. %n" + //
+                                                        " - Add the @%s annotation to node type '%s' or one of its super types.",
                                         getSimpleName(types.GenerateAOT),
                                         getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude),
                                         getSimpleName(types.GenerateAOT),
-                                        getSimpleName(type));
+                                        getSimpleName(type))) {
+                            continue outer;
+                        }
                         continue;
                     }
                 }
@@ -1137,18 +1159,21 @@ public final class NodeParser extends AbstractParser<NodeData> {
 
                 if (cache.isCachedLibrary() && cache.getCachedLibraryLimit() != null && !cache.getCachedLibraryLimit().equals("")) {
                     if (!cachedLibraryAOT) {
-                        cache.addError("Failed to generate code for @%s: " + //
-                                        "@%s with automatic dispatch cannot be prepared for AOT." + //
-                                        "Resolve this problem by either: %n" + //
-                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
-                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
-                                        " - Remove the cached parameter value. %n" + //
-                                        " - Define a cached library initializer expression for manual dispatch. %n" + //
-                                        " - Add the @%s annotation to the %s library class to enable AOT for the library.",
+                        if (reportAOTProblem(specialization, cache, "dispatched library without @GenerateAOT",
+                                        "Failed to generate code for @%s: " + //
+                                                        "@%s with automatic dispatch cannot be prepared for AOT." + //
+                                                        "Resolve this problem by either: %n" + //
+                                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
+                                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
+                                                        " - Remove the cached parameter value. %n" + //
+                                                        " - Define a cached library initializer expression for manual dispatch. %n" + //
+                                                        " - Add the @%s annotation to the %s library class to enable AOT for the library.",
                                         getSimpleName(types.GenerateAOT),
                                         getSimpleName(types.CachedLibrary),
                                         getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude),
-                                        getSimpleName(types.GenerateAOT), getSimpleName(type));
+                                        getSimpleName(types.GenerateAOT), getSimpleName(type))) {
+                            continue outer;
+                        }
                         continue;
                     }
                 }
@@ -1156,24 +1181,43 @@ public final class NodeParser extends AbstractParser<NodeData> {
                 if (specialization.isDynamicParameterBound(cache.getDefaultExpression(), true)) {
 
                     if (!cachedLibraryAOT) {
-                        cache.addError("Failed to generate code for @%s: " + //
-                                        "Cached values in specializations included for AOT must not bind dynamic values. " + //
-                                        "Such caches are only allowed to bind static values, values read from the node or values from the current language instance using a language reference. " + //
-                                        "Resolve this problem by either: %n" + //
-                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
-                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
-                                        " - Remove the cached parameter value. %n" + //
-                                        " - Avoid binding dynamic parameters in the cache initializer expression. %n" + //
-                                        " - If a cached library is used add the @%s annotation to the library class to enable AOT for the library.",
+                        if (reportAOTProblem(specialization, cache, "cache binds dynamic value",
+                                        "Failed to generate code for @%s: " + //
+                                                        "Cached values in specializations included for AOT must not bind dynamic values. " + //
+                                                        "Such caches are only allowed to bind static values, values read from the node or values from the current language instance using a language reference. " + //
+                                                        "Resolve this problem by either: %n" + //
+                                                        " - Exclude this specialization from AOT with @%s.%s if it is acceptable to deoptimize for this specialization in AOT compiled code. %n" + //
+                                                        " - Configure the specialization to be replaced with a more generic specialization. %n" + //
+                                                        " - Remove the cached parameter value. %n" + //
+                                                        " - Avoid binding dynamic parameters in the cache initializer expression. %n" + //
+                                                        " - If a cached library is used add the @%s annotation to the library class to enable AOT for the library.",
                                         getSimpleName(types.GenerateAOT),
                                         getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude),
-                                        getSimpleName(types.GenerateAOT));
+                                        getSimpleName(types.GenerateAOT))) {
+                            continue outer;
+                        }
                         continue outer;
                     }
                 }
             }
         }
+    }
 
+    /**
+     * Reports a cache of a specialization that cannot be prepared for AOT. For Bytecode DSL
+     * operations the specialization is skipped with a short warning instead of reporting an error.
+     * Returns <code>true</code> if the specialization was skipped.
+     *
+     * TODO BCAOT: drop this skipping in favour of a proper analysis on what to activate.
+     */
+    private boolean reportAOTProblem(SpecializationData specialization, CacheExpression cache, String skipReason, String message, Object... args) {
+        if (mode == ParseMode.OPERATION) {
+            specialization.addWarning("AOT preparation skipped: %s.", skipReason);
+            specialization.setPrepareForAOT(false);
+            return true;
+        }
+        cache.addError(message, args);
+        return false;
     }
 
     public static Map<CacheExpression, String> computeSharing(Element templateType, Collection<NodeData> nodes, boolean emitSharingWarnings) {

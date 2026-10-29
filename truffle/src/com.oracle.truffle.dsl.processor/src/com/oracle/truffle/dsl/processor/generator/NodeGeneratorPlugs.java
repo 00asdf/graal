@@ -136,4 +136,14 @@ public interface NodeGeneratorPlugs {
         return FlatNodeGenFactory.DEFAULT_MAX_BIT_WIDTH;
     }
 
+    /**
+     * Whether AOT preparation is generated for the Bytecode DSL: the generated
+     * {@code prepareForAOT} does not implement {@code GenerateAOT.Provider} and receives the
+     * {@link #additionalArguments() additional arguments}, because the bytecode node's AOT walk
+     * calls it directly. Only relevant if the node generates AOT code.
+     */
+    default boolean isBytecodeAOT() {
+        return false;
+    }
+
 }

@@ -219,6 +219,10 @@ public final class CustomOperationParser extends AbstractParser<CustomOperationM
             return customOperation;
         }
 
+        if (!isProxy()) {
+            validateNoASTAOTAnnotations(customOperation, typeElement);
+        }
+
         CodeTypeElement generatedNode = createNodeForCustomInstruction(typeElement);
         List<ExecutableElement> specializations = findSpecializations(generatedNode);
         if (specializations.size() == 0) {
@@ -977,6 +981,31 @@ public final class CustomOperationParser extends AbstractParser<CustomOperationM
         }
         nodeType.getAnnotationMirrors().removeIf(m -> typeEqualsAny(m.getAnnotationType(), types.ExpectErrorTypes));
         return nodeType;
+    }
+
+    /**
+     * AOT preparation of operations is configured globally with {@code GenerateBytecode#enableAOT}.
+     * The AST annotations {@code @GenerateAOT} and {@code @GenerateAOT.Exclude} are not supported
+     * on operations. Proxied nodes are regular AST nodes, so their annotations are ignored instead.
+     */
+    private void validateNoASTAOTAnnotations(CustomOperationModel customOperation, TypeElement typeElement) {
+        TypeElement current = typeElement;
+        while (current != null && !ElementUtils.isObject(current.asType())) {
+            AnnotationMirror generateAOT = ElementUtils.findAnnotationMirror(current, types.GenerateAOT);
+            if (generateAOT != null) {
+                customOperation.addError(current, "@%s is not supported on operations. Use @%s(enableAOT = true) instead.",
+                                getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateBytecode));
+            }
+            for (ExecutableElement method : ElementFilter.methodsIn(current.getEnclosedElements())) {
+                AnnotationMirror exclude = ElementUtils.findAnnotationMirror(method, types.GenerateAOT_Exclude);
+                if (exclude != null) {
+                    // TODO: BCAOT-HOOK per-specialization opt-out
+                    customOperation.addError(method, "@%s.%s is not supported in Bytecode DSL operations.",
+                                    getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude));
+                }
+            }
+            current = ElementUtils.getSuperType(current);
+        }
     }
 
     private boolean isShortCircuit() {

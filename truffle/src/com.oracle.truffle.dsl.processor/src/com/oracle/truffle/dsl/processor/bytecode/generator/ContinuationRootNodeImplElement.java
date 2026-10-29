@@ -359,6 +359,9 @@ final class ContinuationRootNodeImplElement extends AbstractElement {
                         // User code can only obtain a continuation root by executing a yield.
                         // Parsing is done at this point, so the root is already prepared.
                         ElementUtils.findMethod(types.RootNode, "prepareForCall"),
+                        // Continuation roots are only created by executing a yield, so they are
+                        // never prepared for AOT. The bytecode is prepared via the regular root.
+                        ElementUtils.findMethod(types.RootNode, "prepareForAOT"),
                         // The instrumenter should already know about/have instrumented the root
                         // node by the time we try to instrument a continuation root.
                         ElementUtils.findMethod(types.RootNode, "isInstrumentable"),

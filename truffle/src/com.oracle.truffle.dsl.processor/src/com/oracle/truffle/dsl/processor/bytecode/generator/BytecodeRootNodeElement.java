@@ -73,6 +73,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import java.util.concurrent.locks.Lock;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -450,6 +451,7 @@ public final class BytecodeRootNodeElement extends AbstractElement {
         // Other root node overrides.
         this.add(createIsInstrumentable());
         this.add(createPrepareForCall());
+        this.addOptional(createPrepareForAOT());
         this.addOptional(createPrepareForInstrumentation());
         this.addOptional(createPrepareForCompilation());
 
@@ -668,6 +670,11 @@ public final class BytecodeRootNodeElement extends AbstractElement {
     final Map<InstructionModel, CodeExecutableElement> cachedExecuteMethods = new LinkedHashMap<>();
     final Map<InstructionModel, CodeExecutableElement> uncachedExecuteMethods = new LinkedHashMap<>();
     final Map<InstructionModel, CodeExecutableElement> specializeExecuteMethods = new LinkedHashMap<>();
+    /**
+     * AOT preparation methods of cached data classes, keyed by quickening root instruction. Only
+     * populated if {@code GenerateBytecode#enableAOT} is set.
+     */
+    final Map<InstructionModel, CodeExecutableElement> aotPrepareMethods = new LinkedHashMap<>();
 
     private CodeTypeElement createCachedDataClass(InstructionModel instr, StaticConstants consts) {
         NodeConstants nodeConsts = new NodeConstants();
@@ -702,6 +709,13 @@ public final class BytecodeRootNodeElement extends AbstractElement {
         CodeExecutableElement executeAndSpecialize = (CodeExecutableElement) ElementUtils.findMethod(el, "executeAndSpecialize");
         if (executeAndSpecialize != null) {
             specializeExecuteMethods.put(instr, executeAndSpecialize);
+        }
+
+        if (model.enableAOT) {
+            CodeExecutableElement prepareForAOT = (CodeExecutableElement) ElementUtils.findMethod(el, "prepareForAOT");
+            if (prepareForAOT != null) {
+                aotPrepareMethods.put(instr, prepareForAOT);
+            }
         }
 
         cachedExecuteMethods.put(instr, emitExecute(plugs, factory, el, instr, InterpreterTier.CACHED));
@@ -1711,6 +1725,39 @@ public final class BytecodeRootNodeElement extends AbstractElement {
         ExecutableElement parentImpl = findImplementedRootNodeMethod("prepareForCall", 0);
         if (parentImpl != null) {
             b.statement("super.prepareForCall()");
+        }
+        return ex;
+    }
+
+    private CodeExecutableElement createPrepareForAOT() {
+        if (!model.enableAOT) {
+            return null;
+        }
+        CodeExecutableElement ex = overrideImplementRootNodeMethod(model, "prepareForAOT");
+        CodeTreeBuilder b = ex.createBuilder();
+        b.startIf().string("!this.nodes.isParsed()").end().startBlock();
+        emitThrowIllegalStateException(ex, b, "AOT preparation is not possible until bytecode parsing completes.");
+        b.end();
+
+        b.declaration(type(Lock.class), "lock", "getLock()");
+        b.statement("lock.lock()");
+        b.startTryBlock();
+        // The cached interpreter holds the per-instruction nodes that are prepared.
+        b.statement("transitionToCached()");
+        b.startStatement().startCall("this.bytecode.prepareForAOT");
+        b.startCall("getLanguage").typeLiteral(model.languageClass).end();
+        b.string("this");
+        b.end(2);
+        b.end().startFinallyBlock();
+        b.statement("lock.unlock()");
+        b.end();
+
+        ExecutableElement parentImpl = findImplementedRootNodeMethod("prepareForAOT", 0);
+        if (parentImpl != null) {
+            b.startReturn().string("super.prepareForAOT()").end();
+        } else {
+            b.lineComment("TODO: BCAOT-HOOK execution signature");
+            b.startReturn().staticReference(ex.getReturnType(), "GENERIC").end();
         }
         return ex;
     }
