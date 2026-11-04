@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1320,6 +1321,8 @@ public class FlatNodeGenFactory {
             prepare.renameArguments("language", "root");
         }
 
+        declareAOTStaticSignatureValues(builder, frameState, filteredSpecializations);
+
         Map<BitSet, List<SpecializationData>> stateGroup = new LinkedHashMap<>();
         Set<TypeGuard> implicitCasts = new LinkedHashSet<>();
 
@@ -1366,6 +1369,17 @@ public class FlatNodeGenFactory {
                 break;
             }
         }
+        if (plugs.isBytecodeAOT()) {
+            /*
+             * Bytecode DSL state may live in the bytecode instead of fields, so every other state
+             * set needs a local before specializations can update it.
+             */
+            for (BitSet set : multiState.getSets()) {
+                if (!set.contains(AOT_PREPARED)) {
+                    builder.tree(set.createLoad(frameState));
+                }
+            }
+        }
 
         List<GuardExpression> bulkStateSetGuards = new ArrayList<>();
 
@@ -1403,7 +1417,7 @@ public class FlatNodeGenFactory {
                 if (guardNeedsStateBit(specialization, guard)) {
                     bulkStateSetGuards.add(guard);
                 }
-                if (specialization.isDynamicParameterBound(guard.getExpression(), true)) {
+                if (specialization.isAOTDynamicParameterBound(guard.getExpression())) {
                     /*
                      * Guards with no dynamic parameters can be executed.
                      */
@@ -1420,6 +1434,10 @@ public class FlatNodeGenFactory {
 
             for (CacheExpression cache : specialization.getCaches()) {
                 if (cache.isAlwaysInitialized()) {
+                    continue;
+                }
+                if (cache.getAOTInitialization() == CacheExpression.AOTInitialization.UNCACHED) {
+                    // uncached versions are not GenerateAOT.Provider and need no preparation
                     continue;
                 }
 
@@ -1552,6 +1570,47 @@ public class FlatNodeGenFactory {
             }
         }
 
+    }
+
+    /**
+     * Declares locals for signature values that are static during AOT preparation (e.g. Bytecode
+     * DSL constant operands), if a prepared specialization binds them in a guard or cache.
+     */
+    private void declareAOTStaticSignatureValues(CodeTreeBuilder builder, FrameState frameState, List<SpecializationData> specializations) {
+        Set<Integer> staticIndices = node.getAOTStaticSignatureIndices();
+        if (staticIndices.isEmpty()) {
+            return;
+        }
+        for (int index : new TreeSet<>(staticIndices)) {
+            if (!isAOTStaticSignatureValueBound(specializations, index)) {
+                continue;
+            }
+            NodeExecutionData execution = node.getChildExecutions().get(index);
+            LocalVariable var = frameState.getValue(execution);
+            builder.tree(var.createDeclaration(plugs.createAOTStaticSignatureValue(index)));
+            frameState.set(execution, var);
+        }
+    }
+
+    private static boolean isAOTStaticSignatureValueBound(List<SpecializationData> specializations, int signatureIndex) {
+        for (SpecializationData specialization : specializations) {
+            VariableElement variable = specialization.getSignatureParameters().get(signatureIndex).getVariableElement();
+            for (GuardExpression guard : specialization.getGuards()) {
+                if (!specialization.isAOTDynamicParameterBound(guard.getExpression()) && guard.getExpression().findBoundVariableElements().contains(variable)) {
+                    return true;
+                }
+            }
+            for (CacheExpression cache : specialization.getCaches()) {
+                if (cache.isAlwaysInitialized()) {
+                    continue;
+                }
+                DSLExpression expression = cache.getAOTInitialization() == CacheExpression.AOTInitialization.UNCACHED ? cache.getUncachedExpression() : cache.getDefaultExpression();
+                if (expression != null && expression.findBoundVariableElements().contains(variable)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public List<CodeVariableElement> createUncachedFields() {
@@ -6765,6 +6824,17 @@ public class FlatNodeGenFactory {
                 expression = cache.getUncachedExpression();
             } else {
                 expression = cache.getDefaultExpression();
+                if (aot && cache.getAOTInitialization() == CacheExpression.AOTInitialization.UNCACHED) {
+                    /*
+                     * Bytecode DSL AOT: the cache type is not AOT preparable, use its uncached
+                     * version instead. The interpreter replaces it with a cached version once
+                     * resetAOT_ cleared the cache.
+                     *
+                     * TODO: BCAOT-HOOK specialized caches (produce precomputed or persisted cache
+                     * values here instead of the uncached version)
+                     */
+                    expression = cache.getUncachedExpression();
+                }
                 if (aot && expression != null) {
                     expression = substituteManualToAutoDispatch(expression);
                 }

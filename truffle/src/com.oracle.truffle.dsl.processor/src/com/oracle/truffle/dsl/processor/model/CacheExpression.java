@@ -79,6 +79,7 @@ public final class CacheExpression extends MessageContainer {
     private boolean neverDefault;
     private boolean neverDefaultGuaranteed;
     private InlinedNodeData inlinedNode;
+    private AOTInitialization aotInitialization = AOTInitialization.DEFAULT;
 
     private LibraryData cachedlibrary;
     private boolean usedInGuard;
@@ -117,6 +118,7 @@ public final class CacheExpression extends MessageContainer {
         copy.usedInGuard = usedInGuard;
         copy.neverDefault = neverDefault;
         copy.neverDefaultGuaranteed = neverDefaultGuaranteed;
+        copy.aotInitialization = aotInitialization;
         return copy;
     }
 
@@ -197,6 +199,14 @@ public final class CacheExpression extends MessageContainer {
 
     public InlinedNodeData getInlinedNode() {
         return inlinedNode;
+    }
+
+    public AOTInitialization getAOTInitialization() {
+        return aotInitialization;
+    }
+
+    public void setAOTInitialization(AOTInitialization aotInitialization) {
+        this.aotInitialization = aotInitialization;
     }
 
     public boolean isEagerInitialize() {
@@ -472,4 +482,20 @@ public final class CacheExpression extends MessageContainer {
         return getClass().getSimpleName() + "@" + Integer.toHexString(hashCode()) + "[" + Objects.toString(sourceParameter) + "]";
     }
 
+    /**
+     * How a cache is initialized when a Bytecode DSL operation node is prepared for AOT.
+     *
+     * TODO: BCAOT-HOOK specialized caches (a future mode could precompute or persist profiled cache
+     * values instead of falling back to the generic or uncached version).
+     */
+    public enum AOTInitialization {
+        /**
+         * Initialize the cache with its default (cached) initializer expression.
+         */
+        DEFAULT,
+        /**
+         * Initialize the cache with its uncached expression, e.g. {@code getUncached()}.
+         */
+        UNCACHED,
+    }
 }

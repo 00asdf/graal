@@ -83,6 +83,7 @@ public class NodeData extends Template implements Comparable<NodeData> {
     private boolean generateIntrospection;
     private boolean generateStatistics;
     private boolean generateAOT;
+    private Set<Integer> aotStaticSignatureIndices = Collections.emptySet();
     private boolean generateInline;
     private boolean generateUncached;
     private boolean generateCached = true;
@@ -260,6 +261,18 @@ public class NodeData extends Template implements Comparable<NodeData> {
 
     public void setGenerateAOT(boolean generateAOT) {
         this.generateAOT = generateAOT;
+    }
+
+    /**
+     * Signature parameter indices whose values are fixed for a given node instance and can
+     * therefore be treated as static during AOT preparation (e.g. Bytecode DSL constant operands).
+     */
+    public Set<Integer> getAOTStaticSignatureIndices() {
+        return aotStaticSignatureIndices;
+    }
+
+    public void setAOTStaticSignatureIndices(Set<Integer> aotStaticSignatureIndices) {
+        this.aotStaticSignatureIndices = aotStaticSignatureIndices;
     }
 
     public boolean isGenerateTraceOnEnter() {

@@ -146,4 +146,14 @@ public interface NodeGeneratorPlugs {
         return false;
     }
 
+    /**
+     * Creates the value of a signature parameter that is static during AOT preparation (see
+     * {@code NodeData#getAOTStaticSignatureIndices()}), e.g. a Bytecode DSL constant operand read
+     * from the bytecode. Only called for such indices, and only if a prepared specialization binds
+     * the value in a guard or cache initializer.
+     */
+    default CodeTree createAOTStaticSignatureValue(int signatureIndex) {
+        throw new AssertionError("No static AOT value for signature index " + signatureIndex);
+    }
+
 }

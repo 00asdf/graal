@@ -573,6 +573,44 @@ public final class SpecializationData extends TemplateMethod {
         return foundMethods;
     }
 
+    /**
+     * Like {@link #isDynamicParameterBound(DSLExpression, boolean)} with transitive lookup, but
+     * signature parameters listed in {@link NodeData#getAOTStaticSignatureIndices()} are treated as
+     * static. Used to decide what can be computed during AOT preparation.
+     */
+    public boolean isAOTDynamicParameterBound(DSLExpression expression) {
+        if (expression == null) {
+            return false;
+        }
+        Set<Integer> staticIndices = getNode().getAOTStaticSignatureIndices();
+        Set<VariableElement> boundVariables = expression.findBoundVariableElements();
+        List<Parameter> signature = getSignatureParameters();
+        for (Parameter parameter : getDynamicParameters()) {
+            if (!staticIndices.isEmpty() && staticIndices.contains(signature.indexOf(parameter))) {
+                continue;
+            }
+            if (boundVariables.contains(parameter.getVariableElement())) {
+                return true;
+            }
+        }
+        FindDynamicBindingVisitor visitor = new FindDynamicBindingVisitor();
+        expression.accept(visitor);
+        if (visitor.found) {
+            return true;
+        }
+        for (CacheExpression cache : getBoundCaches(expression, false)) {
+            if (cache.isAlwaysInitialized()) {
+                if (cache.isWeakReferenceGet()) {
+                    continue;
+                }
+                if (isAOTDynamicParameterBound(cache.getDefaultExpression())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public boolean isDynamicParameterBound(DSLExpression expression, boolean transitive) {
         if (expression == null) {
             return false;
