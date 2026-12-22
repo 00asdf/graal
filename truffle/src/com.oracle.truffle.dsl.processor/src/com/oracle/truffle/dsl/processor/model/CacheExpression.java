@@ -485,8 +485,8 @@ public final class CacheExpression extends MessageContainer {
     /**
      * How a cache is initialized when a Bytecode DSL operation node is prepared for AOT.
      *
-     * TODO: BCAOT-HOOK specialized caches (a future mode could precompute or persist profiled cache
-     * values instead of falling back to the generic or uncached version).
+     * TODO: BCAOT dsl; hook for specialized caches (a future mode could precompute or persist profiled
+     * cache values instead of falling back to the generic or uncached version).
      */
     public enum AOTInitialization {
         /**

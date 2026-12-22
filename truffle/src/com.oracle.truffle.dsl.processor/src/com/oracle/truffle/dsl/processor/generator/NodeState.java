@@ -278,4 +278,53 @@ public final class NodeState {
         return new BitStateList(factory, stateObjects);
     }
 
+    /**
+     * A bit range of the active node state. {@code word} indexes the active state bit sets (the
+     * order used for the bytecode state immediates), {@code shift} and {@code width} are relative
+     * to that word. {@code key} is the owner of the range, e.g. the {@link SpecializationData} of
+     * a SpecializationActive bit or the {@link TypeGuard} of an implicit cast field.
+     */
+    public record StateField(int word, String wordName, Kind kind, Object key, int shift, int width) {
+
+        public enum Kind {
+            AOT_PREPARED,
+            SPECIALIZATION_ACTIVE,
+            SPECIALIZATION_EXCLUDED,
+            GUARD_ACTIVE,
+            IMPLICIT_CAST,
+            OTHER
+        }
+    }
+
+    /**
+     * Describes the layout of the active state of a node, for consumers outside this package that
+     * need to decode state words without generating code (e.g. the bytecode AOT metadata).
+     */
+    public static List<StateField> describeStateLayout(NodeData node, int maxBitWidth) {
+        List<StateField> fields = new ArrayList<>();
+        List<BitSet> sets = create(node, maxBitWidth).activeState.getSets();
+        for (int word = 0; word < sets.size(); word++) {
+            BitSet set = sets.get(word);
+            for (BitStateList.BitRangedState ranged : set.getStates().getEntries()) {
+                fields.add(new StateField(word, set.getName(), kindOf(ranged.state), ranged.state.key, ranged.bitRange.offset, ranged.bitRange.length));
+            }
+        }
+        return fields;
+    }
+
+    private static StateField.Kind kindOf(State<?> state) {
+        if (state instanceof AOTPreparedState) {
+            return StateField.Kind.AOT_PREPARED;
+        } else if (state instanceof SpecializationActive) {
+            return StateField.Kind.SPECIALIZATION_ACTIVE;
+        } else if (state instanceof SpecializationExcluded) {
+            return StateField.Kind.SPECIALIZATION_EXCLUDED;
+        } else if (state instanceof GuardActive) {
+            return StateField.Kind.GUARD_ACTIVE;
+        } else if (state instanceof ImplicitCastState) {
+            return StateField.Kind.IMPLICIT_CAST;
+        }
+        return StateField.Kind.OTHER;
+    }
+
 }

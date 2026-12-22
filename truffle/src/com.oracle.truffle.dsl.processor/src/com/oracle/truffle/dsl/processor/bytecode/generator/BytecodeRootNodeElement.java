@@ -189,6 +189,7 @@ public final class BytecodeRootNodeElement extends AbstractElement {
     // Helper classes that map interpreter constructs to constants.
     final InstructionsElement instructionsElement = new InstructionsElement(this);
     final OperationConstantsElement operationsElement = new OperationConstantsElement(this);
+    final AOTMetaElement aotMetaElement = new AOTMetaElement(this);
     final FrameTagConstantsElement frameTagsElement;
 
     // Helper class that tracks the number of guest-language loop iterations. The count must be
@@ -353,6 +354,11 @@ public final class BytecodeRootNodeElement extends AbstractElement {
 
         operationsElement.lazyInit();
         this.add(operationsElement);
+
+        if (model.enableAOT) {
+            aotMetaElement.lazyInit();
+            this.add(aotMetaElement);
+        }
 
         // Define the builder class.
         builder.lazyInit();
@@ -1742,6 +1748,12 @@ public final class BytecodeRootNodeElement extends AbstractElement {
         b.declaration(type(Lock.class), "lock", "getLock()");
         b.statement("lock.lock()");
         b.startTryBlock();
+        if (model.enableTagInstrumentation) {
+            b.lineComment("Tags change control flow at runtime (probes may unwind or re-enter), so do not prepare.");
+            b.startIf().string("this.bytecode.tagRoot != null").end().startBlock();
+            b.returnNull();
+            b.end();
+        }
         // The cached interpreter holds the per-instruction nodes that are prepared.
         b.statement("transitionToCached()");
         b.startStatement().startCall("this.bytecode.prepareForAOT");
@@ -1756,7 +1768,7 @@ public final class BytecodeRootNodeElement extends AbstractElement {
         if (parentImpl != null) {
             b.startReturn().string("super.prepareForAOT()").end();
         } else {
-            b.lineComment("TODO: BCAOT-HOOK execution signature");
+            b.lineComment("TODO: BCAOT prepare; hook for execution signature");
             b.startReturn().staticReference(ex.getReturnType(), "GENERIC").end();
         }
         return ex;

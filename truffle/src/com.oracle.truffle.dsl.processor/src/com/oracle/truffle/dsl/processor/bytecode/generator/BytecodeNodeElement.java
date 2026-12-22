@@ -1575,8 +1575,17 @@ final class BytecodeNodeElement extends AbstractElement {
         b.statement("byte[] bc = this.bytecodes");
         b.statement("int bci = 0");
 
+        // Analyze the bytecode before the walk below activates specializations.
+        b.startStatement().startStaticCall(types.AOTAnalysis, "analyze");
+        b.string("this");
+        b.string("bc");
+        b.string("this.cachedNodes_");
+        b.string("this.handlers");
+        b.staticReference(parent.aotMetaElement.asType(), "META");
+        b.end().end();
+
         // The walk ignores control flow and visits every instruction once.
-        // TODO: BCAOT-HOOK control-flow-aware walk in generated code
+        // TODO: BCAOT prepare; hook for control-flow-aware walk in generated code
         b.string("loop: ").startWhile().string("bci < bc.length").end().startBlock();
 
         Map<EqualityCodeTree, List<InstructionModel>> caseGrouping = EqualityCodeTree.group(b, parent.model.getInstructions(), (InstructionModel instr, CodeTreeBuilder group) -> {
@@ -1631,10 +1640,10 @@ final class BytecodeNodeElement extends AbstractElement {
              * The exceptional epilog is not part of the bytecode and is executed with the bytecode
              * index of the throwing instruction, so it is not prepared for now.
              */
-            // TODO: BCAOT-HOOK exceptional epilog preparation
+            // TODO: BCAOT prepare; exceptional epilog preparation
         }
-        // TODO: BCAOT-HOOK quickening
-        // TODO: BCAOT-HOOK frame/local type preparation
+        // TODO: BCAOT prepare; hook for quickening
+        // TODO: BCAOT prepare; hook for frame/local type preparation
         return ex;
     }
 

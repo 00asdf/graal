@@ -999,7 +999,7 @@ public final class CustomOperationParser extends AbstractParser<CustomOperationM
             for (ExecutableElement method : ElementFilter.methodsIn(current.getEnclosedElements())) {
                 AnnotationMirror exclude = ElementUtils.findAnnotationMirror(method, types.GenerateAOT_Exclude);
                 if (exclude != null) {
-                    // TODO: BCAOT-HOOK per-specialization opt-out
+                    // TODO: BCAOT dsl; hook for per-specialization opt-out
                     customOperation.addError(method, "@%s.%s is not supported in Bytecode DSL operations.",
                                     getSimpleName(types.GenerateAOT), getSimpleName(types.GenerateAOT_Exclude));
                 }

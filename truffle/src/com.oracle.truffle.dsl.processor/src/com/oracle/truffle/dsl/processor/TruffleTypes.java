@@ -396,6 +396,15 @@ public class TruffleTypes {
     public final DeclaredType UnsupportedSpecializationException = c.getDeclaredType(UnsupportedSpecializationException_Name);
 
     // Bytecode DSL API
+    public static final String AOTAnalysis_Name = "com.oracle.truffle.api.bytecode.aot.AOTAnalysis";
+    public static final String AOTMetaInfo_Name = "com.oracle.truffle.api.bytecode.aot.metadata.AOTMetaInfo";
+    public static final String OpcodeInfo_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OpcodeInfo";
+    public static final String OperationInfo_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OperationInfo";
+    public static final String OperationInfo_SpecInfo_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OperationInfo.SpecInfo";
+    public static final String OperationInfo_ImplicitCastInfo_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OperationInfo.ImplicitCastInfo";
+    public static final String OpcodeInfo_CFRole_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OpcodeInfo.CFRole";
+    public static final String OpcodeInfo_StackEffect_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OpcodeInfo.StackEffect";
+    public static final String OpcodeInfo_LocalAccess_Name = "com.oracle.truffle.api.bytecode.aot.metadata.OpcodeInfo.LocalAccess";
     public static final String BytecodeBuilder_Name = "com.oracle.truffle.api.bytecode.BytecodeBuilder";
     public static final String BytecodeConfig_Name = "com.oracle.truffle.api.bytecode.BytecodeConfig";
     public static final String BytecodeConfig_Builder_Name = "com.oracle.truffle.api.bytecode.BytecodeConfig.Builder";
@@ -473,6 +482,15 @@ public class TruffleTypes {
 
     public static final String GenerateInstructionRewriter_Name = "com.oracle.truffle.api.bytecode.test.GenerateInstructionRewriter";
 
+    public final DeclaredType AOTAnalysis = c.getDeclaredTypeOptional(AOTAnalysis_Name);
+    public final DeclaredType AOTMetaInfo = c.getDeclaredTypeOptional(AOTMetaInfo_Name);
+    public final DeclaredType OpcodeInfo = c.getDeclaredTypeOptional(OpcodeInfo_Name);
+    public final DeclaredType OperationInfo = c.getDeclaredTypeOptional(OperationInfo_Name);
+    public final DeclaredType OperationInfo_SpecInfo = c.getDeclaredTypeOptional(OperationInfo_SpecInfo_Name);
+    public final DeclaredType OperationInfo_ImplicitCastInfo = c.getDeclaredTypeOptional(OperationInfo_ImplicitCastInfo_Name);
+    public final DeclaredType OpcodeInfo_CFRole = c.getDeclaredTypeOptional(OpcodeInfo_CFRole_Name);
+    public final DeclaredType OpcodeInfo_StackEffect = c.getDeclaredTypeOptional(OpcodeInfo_StackEffect_Name);
+    public final DeclaredType OpcodeInfo_LocalAccess = c.getDeclaredTypeOptional(OpcodeInfo_LocalAccess_Name);
     public final DeclaredType BytecodeBuilder = c.getDeclaredTypeOptional(BytecodeBuilder_Name);
     public final DeclaredType BytecodeConfig = c.getDeclaredTypeOptional(BytecodeConfig_Name);
     public final DeclaredType BytecodeConfigEncoder = c.getDeclaredTypeOptional(BytecodeConfigEncoder_Name);

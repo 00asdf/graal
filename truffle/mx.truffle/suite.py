@@ -2068,6 +2068,8 @@ suite = {
           "com.oracle.truffle.api.bytecode",
           "com.oracle.truffle.api.bytecode.debug",
           "com.oracle.truffle.api.bytecode.serialization",
+          "com.oracle.truffle.api.bytecode.aot",
+          "com.oracle.truffle.api.bytecode.aot.metadata",
           "com.oracle.truffle.api.profiles",
           "com.oracle.truffle.api.interop",
           "com.oracle.truffle.api.exception",

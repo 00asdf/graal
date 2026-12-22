@@ -6830,8 +6830,8 @@ public class FlatNodeGenFactory {
                      * version instead. The interpreter replaces it with a cached version once
                      * resetAOT_ cleared the cache.
                      *
-                     * TODO: BCAOT-HOOK specialized caches (produce precomputed or persisted cache
-                     * values here instead of the uncached version)
+                     * TODO: BCAOT dsl; hook for specialized caches (produce precomputed or persisted
+                     * cache values here instead of the uncached version)
                      */
                     expression = cache.getUncachedExpression();
                 }

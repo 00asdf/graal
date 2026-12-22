@@ -1304,7 +1304,7 @@ public final class NodeParser extends AbstractParser<NodeData> {
             return false;
         }
         if (specialization.isAOTDynamicParameterBound(cache.getDefaultExpression())) {
-            // TODO: BCAOT-HOOK specialized caches (profiled/precomputed values)
+            // TODO: BCAOT dsl; hook for specialized caches (profiled/precomputed values)
             specialization.addWarning("AOT preparation skipped: cache binds dynamic value.");
             return false;
         }
